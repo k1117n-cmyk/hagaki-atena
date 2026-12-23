@@ -1,5 +1,10 @@
 # はがき宛名印刷
 
+![Version 0.1](https://img.shields.io/badge/version-0.1-2563EB)
+![macOS 14以上](https://img.shields.io/badge/macOS-14%2B-24292F?logo=apple&logoColor=white)
+![Apple Silicon arm64](https://img.shields.io/badge/Apple_Silicon-arm64-087F72)
+![Swift](https://img.shields.io/badge/Swift-F05138?logo=swift&logoColor=white)
+
 Appleシリコン搭載Macで、年賀はがきなどの宛名面を縦書きで印刷するアプリです。住所録からチェックした宛先をまとめて印刷したり、1件につき1ページのPDFに保存したりできます。
 
 - 個人宛・会社宛、宛名と差出人の連名（各3名まで）
