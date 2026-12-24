@@ -103,7 +103,8 @@ struct VerticalCell {
     }
 }
 
-func verticalCells(_ text: String, fontURL: URL, emMM: CGFloat, address: Bool) throws -> [VerticalCell] {
+func verticalCells(_ text: String, fontURL: URL, emMM: CGFloat, address: Bool,
+                   horizontalCompanyPrefix: Bool = false) throws -> [VerticalCell] {
     let em = emMM * pointsPerMM
     let typeface = try font(at: fontURL, size: em)
     var supplemental: CTFont?
@@ -124,6 +125,16 @@ func verticalCells(_ text: String, fontURL: URL, emMM: CGFloat, address: Bool) t
     let separators = address ? try separatorPositions(text) : []
     var cells = [VerticalCell]()
     var index = 0
+    if horizontalCompanyPrefix {
+        let prefix = text.prefix("（公社）".count)
+        let horizontal = try textOutline(String(prefix), vertical: false)
+        let maxWidth = min(2 * em, 16 * pointsPerMM)
+        let scale = min(1, maxWidth / horizontal.boundingBoxOfPath.width)
+        var shrink = CGAffineTransform(scaleX: scale, y: scale)
+        cells.append(VerticalCell(first: chars[0], path: horizontal.copy(using: &shrink)!, advance: em,
+                                  usesVerticalOrigin: false, partOfNumber: false))
+        index = prefix.count
+    }
     while index < chars.count {
         let char = chars[index]
         if spaces.contains(char) {
@@ -189,6 +200,11 @@ struct Person {
     var honorific = ""
     var role = ""
     var organizationField: String?
+
+    var hasHorizontalCompanyPrefix: Bool {
+        organizationField == "会社・団体名" &&
+            (surname.hasPrefix("（公社）") || surname.hasPrefix("(公社)"))
+    }
 }
 
 func cleanField(_ value: String, label: String) throws -> String {
@@ -327,26 +343,32 @@ func senderPaths(_ sender: SenderInput, fontURL: URL) throws -> [CGPath] {
 // All columns use PDF points. The y cursor measures down from the paper's top.
 func nameColumns(_ names: [Person], fontURL: URL, size: CGFloat, recipient: Bool,
                  wrap: Bool, senderTop: CGFloat = senderTopMM) throws -> [[CGPath]]? {
-    let top = (recipient ? 40 : senderTop) * pointsPerMM
-    let bottom = (recipient ? 138 : senderBottomMM) * pointsPerMM
+    let defaultTop = (recipient ? 40 : senderTop) * pointsPerMM
+    let defaultBottom = (recipient ? 138 : senderBottomMM) * pointsPerMM
     let em = size * pointsPerMM
     let gap = em * (recipient ? 0.5 : 1)
-    var alignedTop = top
+    var alignedTop = defaultTop
     var columns = [[CGPath]]()
     for (index, name) in names.enumerated() {
+        let horizontalCompanyPrefix = recipient && name.hasHorizontalCompanyPrefix
+        let raise = horizontalCompanyPrefix ? 5 * pointsPerMM : 0
+        let top = defaultTop - raise
+        let bottom = defaultBottom - raise
         var y = name.surname.isEmpty ? alignedTop : top
         var column = [CGPath]()
         let owner = name.organizationField ?? ((recipient ? "宛名" : "差出人") + "\(index + 1)人目")
-        func field(_ text: String, _ label: String) throws -> [VerticalCell] {
+        func field(_ text: String, _ label: String, horizontalCompanyPrefix: Bool = false) throws -> [VerticalCell] {
             guard !text.isEmpty else { return [] }
             do {
-                return try verticalCells(text, fontURL: fontURL, emMM: size, address: false)
+                return try verticalCells(text, fontURL: fontURL, emMM: size, address: false,
+                                         horizontalCompanyPrefix: horizontalCompanyPrefix)
             } catch {
                 throw LayoutError("\(owner)\(label): \(error)")
             }
         }
         let role = try field(name.role, "の役職")
-        let surname = try field(name.surname, name.organizationField == nil || owner == "担当者1人目" ? "の姓" : "")
+        let surname = try field(name.surname, name.organizationField == nil || owner == "担当者1人目" ? "の姓" : "",
+                                horizontalCompanyPrefix: horizontalCompanyPrefix)
         let given = try field(name.givenName, "の名")
         let title = try field(name.honorific, "の敬称")
         let cells = role + surname + given + title
@@ -391,6 +413,7 @@ func nameColumns(_ names: [Person], fontURL: URL, size: CGFloat, recipient: Bool
 }
 
 func recipientPaths(_ names: [Person], fontURL: URL) throws -> [CGPath] {
+    let hasHorizontalCompanyPrefix = names.first?.hasHorizontalCompanyPrefix == true
     for wrap in [false, true] {
         for tenths in stride(from: 110, through: 45, by: -1) {
             let size = CGFloat(tenths) / 10
@@ -408,10 +431,11 @@ func recipientPaths(_ names: [Person], fontURL: URL) throws -> [CGPath] {
                 : 49 * pointsPerMM - Sample(paths: paths).bounds.midX
             var center = CGAffineTransform(translationX: offset, y: 0)
             let result = paths.map { $0.copy(using: &center)! }
-            if result.allSatisfy({ path in
+            if result.enumerated().allSatisfy({ index, path in
                 let box = path.boundingBoxOfPath
                 let left: CGFloat = box.maxY >= page.height - 70 * pointsPerMM ? 36.5 : 35.5
-                return box.minX >= left * pointsPerMM && box.maxX <= 62.5 * pointsPerMM
+                let right: CGFloat = index == 0 && hasHorizontalCompanyPrefix ? 64.5 : 62.5
+                return box.minX >= left * pointsPerMM && box.maxX <= right * pointsPerMM
             }) {
                 return result
             }

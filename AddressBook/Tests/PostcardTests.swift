@@ -1,3 +1,4 @@
+import CoreText
 import PDFKit
 
 extension Test {
@@ -5,6 +6,7 @@ extension Test {
         let store = try Store(url: url)
         let entries = try store.appendCSV([first,second,third])
         let renderer = try Postcard(resources: URL(fileURLWithPath:"../Prototype/Fonts"))
+        try companyPrefixProof(renderer, folder: folder)
         let sender = Sender(enabled:true,postal:"9876543",address:"見本市1-2",building:"桜101",surname:"試験",given:"太郎")
         for i in 0..<14 {
             let inside = frames[i].inner.insetBy(dx:0.8*pointsPerMM,dy:0.8*pointsPerMM)
@@ -191,5 +193,53 @@ extension Test {
         } catch let e as BookError where e.message.contains(long.label) && e.message.contains("住所") {
             print("PASS 長文拒否・対象表示")
         }
+    }
+
+    static func companyPrefixProof(_ renderer: Postcard, folder: URL) throws {
+        let size: CGFloat = 11
+        let em = size * pointsPerMM
+        let brush = try font(at: renderer.brush, size: em)
+        let companion = try font(at: renderer.brush.deletingLastPathComponent()
+            .appendingPathComponent("NotoSerifJP.ttf"), size: em)
+        let ordinary = [Person(surname: "見本", givenName: "", honorific: "御中")]
+        guard let ordinaryColumn = try nameColumns(ordinary, fontURL: renderer.brush, size: size,
+                                                  recipient: true, wrap: false)?.first else {
+            throw BookError("比較用の宛名が収まらない")
+        }
+        for prefix in ["（公社）", "(公社)"] {
+            let companyName = prefix + "見本"
+            let rows = try organizationRows(company: companyName, department: "", role: "",
+                                           surname: "", given: "", honorific: nil)
+            let columns = try nameColumns(rows, fontURL: renderer.brush, size: size, recipient: true, wrap: false)
+            let horizontal = try (try? outline(prefix, font: brush, vertical: false))
+                ?? outline(prefix, font: companion, vertical: false)
+            let scale = min(1, 16 * pointsPerMM / horizontal.boundingBoxOfPath.width)
+            var shrink = CGAffineTransform(scaleX: scale, y: scale)
+            let expected = centered(horizontal.copy(using: &shrink)!, x: 0, y: 35 * pointsPerMM + em / 2)
+            try check("\(prefix) は括弧を含めて左から右へ横一列", columns?.count == 1 &&
+                      columns?.first?.first == expected)
+            let suffix = columns?.first?.dropFirst() ?? []
+            try check("\(prefix) の後ろに団体名と御中を縦書き", suffix.count == ordinaryColumn.count &&
+                      zip(suffix, ordinaryColumn).allSatisfy { actual, ordinary in
+                          let a = actual.boundingBoxOfPath
+                          let b = ordinary.boundingBoxOfPath.offsetBy(dx: 0, dy: 5 * pointsPerMM - em)
+                          return abs(a.minX - b.minX) < 0.0001 && abs(a.maxX - b.maxX) < 0.0001 &&
+                              abs(a.minY - b.minY) < 0.0001 && abs(a.maxY - b.maxY) < 0.0001
+                      })
+            let person = [Person(surname: companyName, givenName: "")]
+            let personalColumns = try nameColumns(person, fontURL: renderer.brush, size: size,
+                                                  recipient: true, wrap: false)
+            try check("\(prefix) は個人宛の姓では通常の縦書き", personalColumns?.first?.count == companyName.count)
+        }
+
+        var example = third
+        example.company = "（公社）架空県みどり推進協会"
+        let sample = try renderer.render(example.validated(), Sender(), Adjustment())
+        let url = folder.appendingPathComponent("company-prefix.pdf")
+        try savePDF([sample], to: url)
+        let pdf = PDFDocument(url: url)
+        let box = pdf?.page(at: 0)?.bounds(for: .mediaBox) ?? .zero
+        try check("公社の確認PDFは1ページ・100×148mm", pdf?.pageCount == 1 &&
+                  abs(box.width / pointsPerMM - 100) < 0.01 && abs(box.height / pointsPerMM - 148) < 0.01)
     }
 }
