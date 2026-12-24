@@ -112,11 +112,25 @@ struct SenderEditor: View {
                     TextField("建物名・部屋番号", text: $draft.building, axis: .vertical)
                 }
                 Section("差出人（敬称なし）") {
+                    Picker("印刷する名前", selection: $draft.nameSelection) {
+                        Text(draft.secondGiven.isEmpty ? "登録名（1人）" : "連名（全員）")
+                            .tag(SenderNameSelection.all)
+                        if !draft.secondGiven.isEmpty || draft.nameSelection == .first {
+                            Text("1人目のみ").tag(SenderNameSelection.first)
+                        }
+                        if !draft.secondGiven.isEmpty || draft.nameSelection == .second {
+                            Text("2人目のみ").tag(SenderNameSelection.second)
+                        }
+                        if !draft.thirdGiven.isEmpty || draft.nameSelection == .third {
+                            Text("3人目のみ").tag(SenderNameSelection.third)
+                        }
+                    }
+                    .pickerStyle(.menu)
                     person("1人目", $draft.surname, $draft.given)
                     person("2人目", $draft.secondSurname, $draft.secondGiven)
                     person("3人目", $draft.thirdSurname, $draft.thirdGiven)
                 }
-                Text("印刷するには郵便番号・住所・1人目の姓が必要です。\n連名は2人目から順に名を入力してください。1人目と同姓なら姓を省略できます。")
+                Text("印刷するには郵便番号・住所・1人目の姓が必要です。\n連名の2人目は名だけを印刷します。1人目と同姓なら姓の入力を省略できます。")
                     .foregroundStyle(.secondary)
             }.formStyle(.grouped)
             Divider()

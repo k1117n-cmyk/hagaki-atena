@@ -52,14 +52,18 @@ def verify(ok,label):
         raise ValueError(label)
     print('PASS',label)
 
-pages = []
-for raw in re.findall(rb'stream\r?\n(.*?)endstream',Path(sys.argv[1]).read_bytes(),re.S):
-    try:
-        data = zlib.decompress(raw)
-    except zlib.error:
-        continue
-    if b' m ' in data and b' f ' in data:
-        pages.append(list(fills(data)))
+def read_pages(pdf):
+    pages = []
+    for raw in re.findall(rb'stream\r?\n(.*?)endstream', Path(pdf).read_bytes(), re.S):
+        try:
+            data = zlib.decompress(raw)
+        except zlib.error:
+            continue
+        if b' m ' in data and b' f ' in data:
+            pages.append(list(fills(data)))
+    return pages
+
+pages = read_pages(sys.argv[1])
 verify(len(pages)==10,'住所検証PDF 10ページ')
 def address(n):
     return [g for g in pages[n-1] if g[0]>68 and g[1]>30]
@@ -99,3 +103,18 @@ verify(len(g)==8 and all(near(g[i][1]-g[i-1][1],3.6) for i in (1,2,4,5))
        and all(near(g[i][0],g[i//3*3][0]) for i in range(6))
        and g[0][0]-g[0][2]/2-g[3][0]-g[3][2]/2>=1.499 and g[3][0]>g[6][0],
        '差出人の住所・建物は独立列、送り3.6mm・列間1.5mm以上')
+
+if len(sys.argv) > 2:
+    sender_pages = read_pages(sys.argv[2])
+    verify(len(sender_pages) == 3, '差出人検証PDF 3ページ')
+    all_aligned = True
+    for number, (boxes, address_count, name_count) in enumerate(
+        zip(sender_pages, (6, 6, 48), (6, 4, 6)), 1
+    ):
+        text = [(x, y, w, h) for x, y, w, h in boxes if 10 < x < 32 and 70 < y < 121]
+        verify(len(text) == address_count + name_count, f'差出人 {number}ページ目の文字数')
+        address_bottom = max(y + h / 2 for _, y, _, h in text[:address_count])
+        names_bottom = max(y + h / 2 for _, y, _, h in text[address_count:])
+        print(f'差出人 {number}ページ目の下端 mm 住所・建物名 {address_bottom:.5f} 氏名 {names_bottom:.5f}')
+        all_aligned &= near(address_bottom, 120.14) and near(names_bottom, 120.14)
+    verify(all_aligned, '短い住所の連名・個人と長い住所で領域下端120.14mmに揃う')

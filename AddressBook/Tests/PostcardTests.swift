@@ -116,6 +116,48 @@ extension Test {
         try fixture("1",ones(20))
         try savePDF(layoutPages,to:folder.appendingPathComponent("layout.pdf"))
         try check("住所折返し・建物・差出人オフ",layoutPages[0].paths.count == 7+24+11+4+2)
+        var joint = Sender(enabled: true, postal: "0123456", address: "架空県見本市",
+                           surname: "試験", given: "太郎", secondSurname: "架空", secondGiven: "花子")
+        let withSecondSurname = try renderer.render(long, joint, Adjustment())
+        joint.secondSurname = ""
+        let withoutSecondSurname = try renderer.render(long, joint, Adjustment())
+        try check("連名では登録した2人目の姓を印字しない", withSecondSurname.paths == withoutSecondSurname.paths)
+
+        joint.nameSelection = .second
+        let sharedSurname = try renderer.render(long, joint, Adjustment())
+        joint.secondSurname = "架空"
+        let individual = try renderer.render(long, joint, Adjustment())
+        let expected = Sender(enabled: true, postal: joint.postal, address: joint.address, surname: "架空", given: "花子")
+        try check("2人目のみで本人の姓と名を印字", try renderer.render(long, expected, Adjustment()).paths == individual.paths)
+        var inherited = expected
+        inherited.surname = joint.surname
+        try check("2人目のみで姓が空欄なら1人目の姓を使用",
+                  try renderer.render(long, inherited, Adjustment()).paths == sharedSurname.paths)
+
+        joint.nameSelection = .all
+        joint.address = String(repeating: "架", count: 38)
+        joint.building = String(repeating: "空", count: 10)
+        let expanded = try renderer.render(entries[2], joint, Adjustment())
+        let senderText = expanded.paths.dropFirst(14).filter { $0.boundingBoxOfPath.maxX <= 32 * pointsPerMM }
+        let expandedBounds = Sample(paths: senderText).bounds
+        let addressBottom = Sample(paths: Array(senderText.prefix(48))).bounds.minY
+        let namesBottom = Sample(paths: Array(senderText.dropFirst(48))).bounds.minY
+        try check("長い差出人の住所・建物名を欠けずに印字", senderText.count == 54)
+        try check("差出人領域を上へ広げ、郵便番号枠を避けて下揃え",
+                  expandedBounds.maxY > page.height - senderTopMM * pointsPerMM &&
+                  expandedBounds.maxY <= page.height - senderExpandedTopMM * pointsPerMM + 0.000001 &&
+                  abs(addressBottom - namesBottom) < 0.01 * pointsPerMM &&
+                  abs(addressBottom - (page.height - senderBottomMM * pointsPerMM)) < 0.01 * pointsPerMM)
+        print("差出人輪郭の実測上端・下端(mm)", (page.height - expandedBounds.maxY) / pointsPerMM,
+              (page.height - expandedBounds.minY) / pointsPerMM)
+        try savePDF([withSecondSurname, individual, expanded], to: folder.appendingPathComponent("sender.pdf"))
+        let senderProof = PDFDocument(url: folder.appendingPathComponent("sender.pdf"))
+        try check("差出人確認PDF 3ページ・100×148mm", senderProof?.pageCount == 3 &&
+                  (0..<3).allSatisfy { index in
+                      guard let box = senderProof?.page(at: index)?.bounds(for: .mediaBox) else { return false }
+                      return abs(box.width / pointsPerMM - 100) < 0.01 && abs(box.height / pointsPerMM - 148) < 0.01
+                  })
+
         long.address = String(repeating:"試",count:150)
         do {
             _ = try renderer.render(long,Sender(),Adjustment())

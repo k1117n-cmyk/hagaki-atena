@@ -254,55 +254,64 @@ struct SenderInput {
 
 let senderFrameTopMM: CGFloat = frames[7...].map { $0.outerTop }.min()!
 let senderTopMM: CGFloat = 72
+let senderExpandedTopMM: CGFloat = 70
 let senderBottomMM = min(138, senderFrameTopMM - 3)
 
 func senderPaths(_ sender: SenderInput, fontURL: URL) throws -> [CGPath] {
     let left = 10.5 * pointsPerMM
     let right = 31.5 * pointsPerMM
-    let top = senderTopMM * pointsPerMM
     let bottom = senderBottomMM * pointsPerMM
+    let separateFields = [("住所", sender.address), ("建物名", sender.building)]
 
-    for reduction in 0...14 {
-        let addressSize = CGFloat(max(28, 36 - reduction)) / 10
-        let nameSize = CGFloat(max(28, 42 - reduction)) / 10
-        var rightEdge = right
-        var result = [CGPath]()
-        var fits = true
-        var columns = [[CGPath]]()
-        for (field, value) in [("住所",sender.address),("建物名",sender.building)] where !value.isEmpty {
-            guard let group = try addressColumns(value, label: "差出人の" + field, brush: fontURL,
-                size: addressSize, top: top, bottom: bottom, indent: 0) else { fits = false; break }
-            columns += group
-        }
-        guard fits, let names = try nameColumns(sender.names, fontURL: fontURL, size: nameSize,
-                                                 recipient: false, wrap: true) else { continue }
-        // PDF y increases upwards. Move each group as a unit to preserve joint-name alignment.
-        let addressBottom = Sample(paths: columns.flatMap { $0 }).bounds.minY
-        let nameBottom = Sample(paths: names.flatMap { $0 }).bounds.minY
-        let commonBottom = min(addressBottom, nameBottom)
-        for (index, paths) in (columns + names).enumerated() {
-            let groupBottom = index < columns.count ? addressBottom : nameBottom
-            let bounds = Sample(paths: paths).bounds
-            guard rightEdge - bounds.width >= left else { fits = false; break }
-            var placement = CGAffineTransform(translationX: rightEdge - bounds.maxX, y: commonBottom - groupBottom)
-            result += paths.map { $0.copy(using: &placement)! }
-            rightEdge -= bounds.width + 1.5 * pointsPerMM
-        }
-        if fits {
-            let region = CGRect(x: left, y: page.height - bottom, width: right - left, height: bottom - top)
-            guard result.allSatisfy({ region.insetBy(dx: -0.000001, dy: -0.000001).contains($0.boundingBoxOfPath) }) else {
-                throw LayoutError("差出人領域外の字形")
+    func fit(topMM: CGFloat, fields: [(String, String)]) throws -> [CGPath]? {
+        let top = topMM * pointsPerMM
+        let region = CGRect(x: left, y: page.height - bottom, width: right - left, height: bottom - top)
+        for reduction in 0...14 {
+            let addressSize = CGFloat(max(28, 36 - reduction)) / 10
+            let nameSize = CGFloat(max(28, 42 - reduction)) / 10
+            var columns = [[CGPath]]()
+            var fits = true
+            for (field, value) in fields where !value.isEmpty {
+                guard let group = try addressColumns(value, label: "差出人の" + field, brush: fontURL,
+                    size: addressSize, top: top, bottom: bottom, indent: 0) else { fits = false; break }
+                columns += group
             }
-            return result
+            guard fits, let names = try nameColumns(sender.names, fontURL: fontURL, size: nameSize,
+                recipient: false, wrap: true, senderTop: topMM) else { continue }
+
+            // Move each group as a unit to preserve the alignment of the given names.
+            let addressBottom = Sample(paths: columns.flatMap { $0 }).bounds.minY
+            let nameBottom = Sample(paths: names.flatMap { $0 }).bounds.minY
+            var rightEdge = right
+            var result = [CGPath]()
+            for (index, paths) in (columns + names).enumerated() {
+                let groupBottom = index < columns.count ? addressBottom : nameBottom
+                let bounds = Sample(paths: paths).bounds
+                guard rightEdge - bounds.width >= left else { fits = false; break }
+                var placement = CGAffineTransform(translationX: rightEdge - bounds.maxX, y: region.minY - groupBottom)
+                result += paths.map { $0.copy(using: &placement)! }
+                rightEdge -= bounds.width + 1.5 * pointsPerMM
+            }
+            if fits && result.allSatisfy({ region.insetBy(dx: -0.000001, dy: -0.000001).contains($0.boundingBoxOfPath) }) {
+                return result
+            }
         }
+        return nil
+    }
+
+    if let paths = try fit(topMM: senderTopMM, fields: separateFields) { return paths }
+    if let paths = try fit(topMM: senderExpandedTopMM, fields: separateFields) { return paths }
+    if !sender.building.isEmpty,
+       let paths = try fit(topMM: senderExpandedTopMM, fields: [("住所・建物名", sender.address + "　" + sender.building)]) {
+        return paths
     }
     throw LayoutError("差出人の住所・氏名が領域に収まりません。入力を短くしてください")
 }
 
 // All columns use PDF points. The y cursor measures down from the paper's top.
 func nameColumns(_ names: [Person], fontURL: URL, size: CGFloat, recipient: Bool,
-                 wrap: Bool) throws -> [[CGPath]]? {
-    let top = (recipient ? 40 : senderTopMM) * pointsPerMM
+                 wrap: Bool, senderTop: CGFloat = senderTopMM) throws -> [[CGPath]]? {
+    let top = (recipient ? 40 : senderTop) * pointsPerMM
     let bottom = (recipient ? 138 : senderBottomMM) * pointsPerMM
     let em = size * pointsPerMM
     let gap = em * (recipient ? 0.5 : 1)
@@ -338,9 +347,14 @@ func nameColumns(_ names: [Person], fontURL: URL, size: CGFloat, recipient: Bool
             let path = cell.positioned(x: 0, top: start)
             if start + cell.advance + reserve > bottom + 0.000001 ||
                 (path?.boundingBoxOfPath.minY ?? page.height) < page.height - bottom {
-                guard wrap, !column.isEmpty, i != titleStart else { return nil }
-                columns.append(column)
-                column = []
+                guard wrap, i != titleStart else { return nil }
+                if column.isEmpty {
+                    // A sender's given name can start at the top when the aligned position has no room.
+                    guard !recipient, name.surname.isEmpty, i == 0, start > top else { return nil }
+                } else {
+                    columns.append(column)
+                    column = []
+                }
                 start = top
             }
             if index == 0 && beginsGiven { alignedTop = start }

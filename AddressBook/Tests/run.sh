@@ -21,4 +21,4 @@ for phase in history1 history2; do
 done
 echo "PROCESS proof"
 "$tmp/test" "$tmp/proof.sqlite3" proof "${output:-$tmp}"
-python3 Tests/measure.py "${output:-$tmp}/layout.pdf"
+python3 Tests/measure.py "${output:-$tmp}/layout.pdf" "${output:-$tmp}/sender.pdf"

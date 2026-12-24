@@ -215,21 +215,27 @@ extension Store {
         try execute("PRAGMA user_version = 2")
     }
 
+    private func hasSenderNameSelection() throws -> Bool {
+        try rows("SELECT name FROM pragma_table_info('settings') WHERE name = 'nameSelection'") == [["nameSelection"]]
+    }
+
     func loadSender() throws -> Sender {
         // Leave version 1 databases untouched until the first explicit save.
         if try rows("PRAGMA user_version") == [["1"]] { return Sender() }
+        let selectionColumn = try hasSenderNameSelection() ? "nameSelection" : "'all'"
         let data = try rows("""
             SELECT id,enabled,postal,address,building,surname,given,
-                   secondSurname,secondGiven,thirdSurname,thirdGiven FROM settings
+                   secondSurname,secondGiven,thirdSurname,thirdGiven,\(selectionColumn) FROM settings
             """)
         guard let row = data.first else { return Sender() }
-        guard data.count == 1, row[0] == "1", ["0","1"].contains(row[1]) else {
+        guard data.count == 1, row[0] == "1", ["0","1"].contains(row[1]),
+              let selection = SenderNameSelection(rawValue: row[11]) else {
             throw BookError("差出人設定を読み取れません。")
         }
         let sender = Sender(enabled: row[1] == "1", postal: row[2], address: row[3],
                             building: row[4], surname: row[5], given: row[6],
                             secondSurname: row[7], secondGiven: row[8],
-                            thirdSurname: row[9], thirdGiven: row[10])
+                            thirdSurname: row[9], thirdGiven: row[10], nameSelection: selection)
         guard try sender.validated() == sender else { throw BookError("差出人設定が不正です。") }
         return sender
     }
@@ -238,11 +244,14 @@ extension Store {
         let s = try draft.validated()
         return try transaction {
             if try rows("PRAGMA user_version") == [["1"]] { try createSettings() }
+            if try !hasSenderNameSelection() {
+                try execute("ALTER TABLE settings ADD COLUMN nameSelection TEXT NOT NULL DEFAULT 'all'")
+            }
             try execute("""
                 INSERT OR REPLACE INTO settings(id,enabled,postal,address,building,surname,given,
-                    secondSurname,secondGiven,thirdSurname,thirdGiven) VALUES(1,?,?,?,?,?,?,?,?,?,?)
+                    secondSurname,secondGiven,thirdSurname,thirdGiven,nameSelection) VALUES(1,?,?,?,?,?,?,?,?,?,?,?)
                 """, [s.enabled ? "1" : "0", s.postal, s.address, s.building, s.surname, s.given,
-                      s.secondSurname, s.secondGiven, s.thirdSurname, s.thirdGiven])
+                      s.secondSurname, s.secondGiven, s.thirdSurname, s.thirdGiven, s.nameSelection.rawValue])
             return try loadSender()
         }
     }

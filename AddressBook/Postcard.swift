@@ -1,7 +1,7 @@
 import AppKit
 import PDFKit
 
-// Postal code boxes measured from a 1200 dpi postcard scan.
+// hagaki.jpg, 1200 dpi. records/codex-frame-scan-20261222/frames.csv, columns 7–14.
 let profileID = "hagaki-20261222"
 let frames = [
     PostalFrame(44.363, 49.993, 12.418, 20.334, 43.749, 50.607, 11.825, 20.906),
@@ -143,9 +143,7 @@ struct Postcard {
             var text = try address(r) + recipientPaths(names,fontURL: brush)
             var numbers = try postal(r.postal,sender: false)
             if sender.enabled {
-                let rows = [(sender.surname,sender.given),(sender.secondSurname,sender.secondGiven),
-                            (sender.thirdSurname,sender.thirdGiven)].filter { !$0.0.isEmpty || !$0.1.isEmpty }
-                var input = try SenderInput(address: sender.address,rows: rows.map { Person(surname: $0.0,givenName: $0.1) })
+                var input = try SenderInput(address: sender.address, rows: sender.printedNames)
                 input.building = sender.building
                 text += try senderPaths(input,fontURL: brush)
                 numbers += try postal(sender.postal,sender: true)

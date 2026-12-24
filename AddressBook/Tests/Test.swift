@@ -107,6 +107,21 @@ struct Test {
             try check("移行後も全宛先一致", try Store(url: url).load() == book.entries)
         case "two":
             try check("再起動で2人・姓省略", book.sender == pair)
+            book.beginSender()
+            book.senderDraft.nameSelection = .second
+            book.closeSender()
+            try check("名前の選択を取り消すと設定を保持", book.sender == pair)
+            book.beginSender()
+            book.senderDraft.nameSelection = .second
+            book.saveSender()
+            var selectedPair = pair
+            selectedPair.nameSelection = .second
+            try check("個人の選択を再起動後も保持", BookModel(url: url).sender == selectedPair)
+            book.beginSender()
+            book.senderDraft.nameSelection = .all
+            book.saveSender()
+            try check("連名に戻しても登録名を保持", book.sender == pair)
+
             var single = Sender(enabled: true, postal: "0012345", address: "架空町", surname: "試験")
             try check("姓のみ可", try single.validated() == single)
             single.secondSurname = "試験"

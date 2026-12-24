@@ -1,5 +1,9 @@
 import Foundation
 
+enum SenderNameSelection: String {
+    case all, first, second, third
+}
+
 struct Sender: Equatable {
     var enabled = false
     var postal = ""
@@ -11,6 +15,24 @@ struct Sender: Equatable {
     var secondGiven = ""
     var thirdSurname = ""
     var thirdGiven = ""
+    var nameSelection = SenderNameSelection.all
+
+    var printedNames: [Person] {
+        let first = Person(surname: surname, givenName: given)
+        switch nameSelection {
+        case .first:
+            return [first]
+        case .second:
+            return [Person(surname: secondSurname.isEmpty ? surname : secondSurname, givenName: secondGiven)]
+        case .third:
+            return [Person(surname: thirdSurname.isEmpty ? surname : thirdSurname, givenName: thirdGiven)]
+        case .all:
+            var names = [first]
+            if !secondGiven.isEmpty { names.append(Person(surname: "", givenName: secondGiven)) }
+            if !thirdGiven.isEmpty { names.append(Person(surname: thirdSurname, givenName: thirdGiven)) }
+            return names
+        }
+    }
 
     func validated() throws -> Sender {
         func clean(_ value: String, _ label: String) throws -> String {
@@ -39,6 +61,10 @@ struct Sender: Equatable {
         }
         if !s.thirdSurname.isEmpty && s.thirdGiven.isEmpty {
             throw BookError("3人目の名を入力してください。")
+        }
+        if (nameSelection == .second && s.secondGiven.isEmpty) ||
+            (nameSelection == .third && s.thirdGiven.isEmpty) {
+            throw BookError("印刷する名前を選び直してください。")
         }
         return s
     }

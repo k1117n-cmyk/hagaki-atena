@@ -147,7 +147,17 @@ struct Controls {
         try verify(!book.editingSender && book.sender.enabled)
         try click(window,955,23,"保存内容を表示")
         try snapshot(window,"sender",sheet:true)
+        book.senderDraft.nameSelection = .second
+        settle()
         try click(window,440,489,"差出人を閉じる")
+        try verify(book.sender.nameSelection == .all)
+        try click(window,955,23,"差出人個人を選ぶ")
+        book.senderDraft.nameSelection = .second
+        settle()
+        try click(window,515,489,"差出人個人を保存")
+        let reopened = BookModel(url: URL(fileURLWithPath: CommandLine.arguments[1]))
+        try verify(!book.editingSender && reopened.sender.nameSelection == .second &&
+                   reopened.sender.secondGiven == "花子" && reopened.sender.thirdGiven == "一郎")
         print("PASS 差出人設定の確定とキャンセル")
         try clickTests(window,book)
         try click(window,60,160,"CSV読み込み・ファイル選択取消")
