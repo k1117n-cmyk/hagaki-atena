@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 struct BookView: View {
     @ObservedObject var book: BookModel
+    @ObservedObject var postalDirectory: PostalDirectory
 
     @StateObject private var historyPanel = HistoryPanel()
 
@@ -83,9 +84,9 @@ struct BookView: View {
             Button("閉じる",role:.cancel) { book.outputError = nil }
         } message: { Text(book.outputError ?? "") }
         .sheet(isPresented: $book.editingSender) {
-            SenderEditor(book: book, draft: $book.senderDraft)
+            SenderEditor(book: book, draft: $book.senderDraft, postalDirectory: postalDirectory)
         }
-        .sheet(isPresented: $book.editing) { Editor(book: book, draft: $book.draft) }
+        .sheet(isPresented: $book.editing) { Editor(book: book, draft: $book.draft, postalDirectory: postalDirectory) }
         .sheet(item: $book.review) { review in
             CSVConfirmation(book: book, review: review)
         }

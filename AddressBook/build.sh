@@ -14,10 +14,11 @@ elif [[ -n "${1:-}" ]]; then
 fi
 mkdir -p "$bundle/MacOS"
 mkdir -p "$bundle/Resources"
+cp PostalCodes.zip "$bundle/Resources/"
 cp AppIcon.icns "$bundle/Resources/"
 cp ../Prototype/Fonts/*.ttf ../Prototype/Fonts/*-OFL.txt "$bundle/Resources"/
 swiftc ${flags[@]+"${flags[@]}"} -target arm64-apple-macos14.0 -module-cache-path build/ModuleCache \
-  App.swift BookModel.swift BookView.swift Output.swift Editor.swift Typesetting.swift Postcard.swift Recipient.swift Sender.swift CSV.swift Store.swift \
+  App.swift BookModel.swift BookView.swift Output.swift Editor.swift PostalCodes.swift Typesetting.swift Postcard.swift Recipient.swift Sender.swift CSV.swift Store.swift \
   -o "$bundle/MacOS/HagakiAtena"
 cp Info.plist "$bundle/Info.plist"
 if [[ "${1:-}" == "--developer-print" ]]; then

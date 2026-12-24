@@ -111,7 +111,7 @@ enum AddressCSV {
     }
 
     // Separators are single ASCII bytes. Preserve every byte of quoted multiline fields.
-    private static func parse(_ bytes: Data, emit: (Int, [String]) throws -> Void) throws {
+    static func parse(_ bytes: Data, emit: (Int, [String]) throws -> Void) throws {
         enum State { case start, plain, quoted, closed }
         var state = State.start
         var start = 1, line = 1

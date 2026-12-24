@@ -3,6 +3,7 @@ import SwiftUI
 struct Editor: View {
     @ObservedObject var book: BookModel
     @Binding var draft: Draft
+    @ObservedObject var postalDirectory: PostalDirectory
 
     var body: some View {
         VStack(spacing: 0) {
@@ -16,8 +17,8 @@ struct Editor: View {
             Divider()
             Form {
                 Section("住所") {
-                    TextField("郵便番号（必須）", text: $draft.record.postal, prompt: Text("012-3456"))
-                    TextField("住所（必須）", text: $draft.record.address, axis: .vertical)
+                    PostalAddressFields(directory: postalDirectory, postal: $draft.record.postal,
+                                        address: $draft.record.address, required: true)
                     TextField("建物名・部屋番号", text: $draft.record.building, axis: .vertical)
                 }
                 if draft.record.kind == .personal {
@@ -95,6 +96,7 @@ struct Editor: View {
 struct SenderEditor: View {
     @ObservedObject var book: BookModel
     @Binding var draft: Sender
+    @ObservedObject var postalDirectory: PostalDirectory
 
     var body: some View {
         VStack(spacing: 0) {
@@ -106,8 +108,7 @@ struct SenderEditor: View {
             Divider()
             Form {
                 Section("全員共通の住所") {
-                    TextField("郵便番号", text: $draft.postal, prompt: Text("012-3456"))
-                    TextField("住所", text: $draft.address, axis: .vertical)
+                    PostalAddressFields(directory: postalDirectory, postal: $draft.postal, address: $draft.address)
                     TextField("建物名・部屋番号", text: $draft.building, axis: .vertical)
                 }
                 Section("差出人（敬称なし）") {

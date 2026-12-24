@@ -74,7 +74,42 @@ struct Controls {
         settle()
     }
 
-    static func run() throws {
+    static func enterPostal(_ window: NSWindow, _ y: CGFloat, _ value: String) throws {
+        try click(window, 495, y, "郵便番号入力")
+        guard let editor = window.attachedSheet?.firstResponder as? NSTextView else {
+            throw BookError("郵便番号の入力欄にフォーカスできません")
+        }
+        for digit in value {
+            editor.insertText(String(digit), replacementRange: NSRange(location: NSNotFound, length: 0))
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        }
+        settle()
+        try verify(editor.string == PostalFieldState.display(value))
+    }
+
+    static func run(_ directory: PostalDirectory) async throws {
+
+        let settingsWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 250),
+                                      styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        settingsWindow.isReleasedWhenClosed = false
+        settingsWindow.contentView = NSHostingView(rootView: PostalSettings(directory: directory))
+        settingsWindow.center()
+        settingsWindow.makeKeyAndOrderFront(nil)
+        try snapshot(settingsWindow, "postal-settings")
+        try verify(directory.dataset?.date == "2026-11-24")
+        print("PASS 郵便番号設定画面を表示")
+        if CommandLine.arguments.contains("--postal-settings-online") {
+            try click(settingsWindow, 100, 143, "郵便番号データを更新")
+            let deadline = Date().addingTimeInterval(65)
+            while directory.message.isEmpty && Date() < deadline {
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            print("設定更新結果", directory.message)
+            try verify(directory.message == "郵便番号データを更新しました。" && directory.lastUpdated != nil)
+            try snapshot(settingsWindow, "postal-settings-updated")
+            print("PASS 郵便番号設定画面の更新操作")
+        }
+        settingsWindow.close()
 
         let book = BookModel(url:URL(fileURLWithPath:CommandLine.arguments[1]))
         let window = NSWindow(contentRect:NSRect(x:0,y:0,width:1100,height:700),
@@ -82,7 +117,7 @@ struct Controls {
         let folder = URL(fileURLWithPath: CommandLine.arguments[1]).deletingLastPathComponent()
         let csv = folder.appendingPathComponent("架空の住所録.csv")
         var allow = false
-        window.contentView = NSHostingView(rootView:BookView(book:book,
+        window.contentView = NSHostingView(rootView:BookView(book:book, postalDirectory:directory,
             openCSV: { allow ? csv : nil }, saveCSV: { allow ? csv : nil }))
         window.center()
         window.alphaValue = 0.85
@@ -96,6 +131,12 @@ struct Controls {
         try verify(!book.editingSender && book.sender == Sender())
         try click(window,955,23,"差出人再表示")
         try verify(book.senderDraft == Sender())
+        try enterPostal(window, 126, "1000001")
+        try verify(book.senderDraft.postal == "100-0001" && book.senderDraft.address == "東京都千代田区千代田")
+        try snapshot(window,"sender-postal",sheet:true)
+        print("PASS 差出人の郵便番号入力")
+        book.senderDraft = Sender()
+        settle()
         try click(window,430,31,"差出人印刷オン")
         try click(window,515,489,"未入力を拒否")
         try verify(book.senderError != nil && book.editingSender)
@@ -280,6 +321,27 @@ struct Controls {
         try verify(!book.editing && book.entries.isEmpty && window.attachedSheet == nil)
         try click(window,458,76,"追加")
         settle()
+        try enterPostal(window, 130, "0680546")
+        try verify(book.draft.record.address.isEmpty)
+        try snapshot(window, "postal-candidates", sheet: true)
+        try click(window,441,570,"候補表示後の取消")
+        try verify(!book.editing && book.entries.isEmpty)
+        print("PASS 郵便番号の複数候補表示・取消")
+        try click(window,458,76,"追加")
+        settle()
+        try enterPostal(window, 130, "1000001")
+        try verify(book.draft.record.postal == "100-0001" && book.draft.record.address == "東京都千代田区千代田")
+        try snapshot(window,"recipient-postal",sheet:true)
+        print("PASS 宛先の郵便番号入力")
+        try click(window, 495, 210, "番地追記")
+        guard let addressEditor = window.attachedSheet?.firstResponder as? NSTextView else {
+            throw BookError("住所入力欄にフォーカスできません")
+        }
+        addressEditor.setSelectedRange(NSRange(location: addressEditor.string.utf16.count, length: 0))
+        addressEditor.insertText("1-2-3", replacementRange: NSRange(location: NSNotFound, length: 0))
+        settle()
+        try verify(book.draft.record.address == "東京都千代田区千代田1-2-3")
+        print("PASS 宛先の番地追記")
         book.draft.record.postal = "０１２－３４５６"
         book.draft.record.address = "架空県試験町"
         book.draft.personal = [Name(surname:"見本",given:"一郎"),Name(given:"花子", omitted:true)]
@@ -326,8 +388,13 @@ struct Controls {
         let app = NSApplication.shared
         app.setActivationPolicy(.regular)
         _ = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { _ in
-            MainActor.assumeIsolated {
-                do { try run(); exit(0) } catch { print(error.localizedDescription); exit(1) }
+            _ = MainActor.assumeIsolated {
+                Task { @MainActor in
+                    let fixture = URL(fileURLWithPath: CommandLine.arguments[1]).deletingLastPathComponent()
+                    let directory = PostalDirectory(cacheURL: fixture.appendingPathComponent("PostalCodes.zip"))
+                    await directory.load()
+                    do { try await run(directory); exit(0) } catch { print(error.localizedDescription); exit(1) }
+                }
             }
         }
         app.run()

@@ -20,6 +20,11 @@ Copyright (c) 2026 UNIX Cafe
 同梱のフォント（Noto Sans JP、Noto Serif JP、Yuji Syuku）は本許諾の対象外です。
 それぞれのライセンス（SIL Open Font License 1.1）に従います。
 
+同梱および更新取得する日本郵便株式会社の郵便番号データも本許諾の対象外です。
+同社が公表する使用・再配布・移植・改良についての条件に従います。
+https://www.post.japanpost.jp/service/search/zipcode/download/utf-readme.html
+
+
 本ソフトウェアは「現状のまま」で提供されます。印刷結果、印刷位置、
 住所録データの保存、特定目的への適合性について、いかなる保証も行いません。
 本ソフトウェアの利用によって生じた損害（はがきの損失、データの消失、
