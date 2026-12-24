@@ -12,6 +12,7 @@ mkdir -p "$app/Contents/"{MacOS,Resources}
 src="build/Release/はがき宛名印刷.app/Contents"
 cp "$src/Info.plist" "$app/Contents/"
 cp "$src/MacOS/HagakiAtena" "$app/Contents/MacOS/"
+cp "$src/Resources/AppIcon.icns" "$app/Contents/Resources/"
 cp ../Prototype/Fonts/{NotoSansJP,NotoSerifJP,YujiSyuku-Regular}.ttf "$app/Contents/Resources/"
 cp ../Prototype/Fonts/{NotoSansJP,NotoSerifJP,YujiSyuku}-OFL.txt "$dir/Licenses/"
 cp Distribution/{README.txt,sample.csv} "$dir/"
