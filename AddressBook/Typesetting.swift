@@ -265,20 +265,36 @@ func senderPaths(_ sender: SenderInput, fontURL: URL) throws -> [CGPath] {
 
     func fit(topMM: CGFloat, fields: [(String, String)]) throws -> [CGPath]? {
         let top = topMM * pointsPerMM
-        let region = CGRect(x: left, y: page.height - bottom, width: right - left, height: bottom - top)
+        let expandedTop = senderExpandedTopMM * pointsPerMM
         for reduction in 0...14 {
-            let addressSize = CGFloat(max(28, 36 - reduction)) / 10
+            let addressTenths = max(28, 36 - reduction)
+            let addressSize = CGFloat(addressTenths) / 10
             let nameSize = CGFloat(max(28, 42 - reduction)) / 10
             var columns = [[CGPath]]()
+            var resultTop = top
             var fits = true
             for (field, value) in fields where !value.isEmpty {
-                guard let group = try addressColumns(value, label: "差出人の" + field, brush: fontURL,
+                let label = "差出人の" + field
+                guard var group = try addressColumns(value, label: label, brush: fontURL,
                     size: addressSize, top: top, bottom: bottom, indent: 0) else { fits = false; break }
+                if field == "住所", group.count > 1, group.last?.count == 1 {
+                    let firstSize = top == expandedTop ? addressTenths - 1 : addressTenths
+                    for tenths in stride(from: firstSize, through: 28, by: -1) {
+                        if let candidate = try addressColumns(value, label: label, brush: fontURL,
+                            size: CGFloat(tenths) / 10, top: expandedTop, bottom: bottom, indent: 0),
+                           candidate.count < group.count {
+                            group = candidate
+                            resultTop = expandedTop
+                            break
+                        }
+                    }
+                }
                 columns += group
             }
             guard fits, let names = try nameColumns(sender.names, fontURL: fontURL, size: nameSize,
                 recipient: false, wrap: true, senderTop: topMM) else { continue }
 
+            let region = CGRect(x: left, y: page.height - bottom, width: right - left, height: bottom - resultTop)
             // Move each group as a unit to preserve the alignment of the given names.
             let addressBottom = Sample(paths: columns.flatMap { $0 }).bounds.minY
             let nameBottom = Sample(paths: names.flatMap { $0 }).bounds.minY

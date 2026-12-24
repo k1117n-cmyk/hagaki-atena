@@ -158,6 +158,32 @@ extension Test {
                       return abs(box.width / pointsPerMM - 100) < 0.01 && abs(box.height / pointsPerMM - 148) < 0.01
                   })
 
+        var singleColumn = sender
+        singleColumn.address = String(repeating: "架", count: 13) + "7"
+        singleColumn.building = ""
+        let standardColumns = try addressColumns(singleColumn.address, label: "差出人の住所", brush: renderer.brush,
+                                                  size: 3.6, top: senderTopMM * pointsPerMM,
+                                                  bottom: senderBottomMM * pointsPerMM, indent: 0)
+        try check("標準の高さと字送りでは番地の末尾1字が次列", standardColumns?.map(\.count) == [13, 1])
+        let lastCharacterPage = try renderer.render(entries[2], singleColumn, Adjustment())
+        let lastCharacterText = lastCharacterPage.paths.dropFirst(14).filter { $0.boundingBoxOfPath.maxX <= 32 * pointsPerMM }
+        let addressPaths = Array(lastCharacterText.prefix(14))
+        let addressBounds = Sample(paths: addressPaths).bounds
+        let nameBounds = Sample(paths: Array(lastCharacterText.dropFirst(14))).bounds
+        let addressTopMM = (page.height - addressBounds.maxY) / pointsPerMM
+        let addressBottomMM = (page.height - addressBounds.minY) / pointsPerMM
+        let addressXs = addressPaths.map { $0.boundingBoxOfPath.midX }
+        try check("差出人住所の末尾を同じ列に保ち、上側の余白を使用",
+                  lastCharacterText.count == 14 + 4 &&
+                  addressXs.max()! - addressXs.min()! < 0.2 * pointsPerMM &&
+                  addressTopMM >= senderExpandedTopMM && addressTopMM < senderTopMM &&
+                  abs(addressBottomMM - senderBottomMM) < 0.01 &&
+                  abs(addressBounds.minY - nameBounds.minY) < 0.01 * pointsPerMM)
+        let addressAdvance = (addressPaths[0].boundingBoxOfPath.midY - addressPaths[1].boundingBoxOfPath.midY) / pointsPerMM
+        try check("上方へ広げて住所だけを0.1mm縮小", abs(addressAdvance - 3.5) < 0.01)
+        print("末尾1字の住所輪郭 上端・下端・字送り(mm)", addressTopMM, addressBottomMM, addressAdvance)
+        try savePDF([lastCharacterPage], to: folder.appendingPathComponent("sender-last-character.pdf"))
+
         long.address = String(repeating:"試",count:150)
         do {
             _ = try renderer.render(long,Sender(),Adjustment())
