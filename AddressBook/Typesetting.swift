@@ -341,10 +341,13 @@ func senderPaths(_ sender: SenderInput, fontURL: URL) throws -> [CGPath] {
 }
 
 // All columns use PDF points. The y cursor measures down from the paper's top.
+let standardRecipientBottomMM: CGFloat = 138
+let organizationRecipientBottomMM: CGFloat = 120
+
 func nameColumns(_ names: [Person], fontURL: URL, size: CGFloat, recipient: Bool,
-                 wrap: Bool, senderTop: CGFloat = senderTopMM) throws -> [[CGPath]]? {
+                 wrap: Bool, senderTop: CGFloat = senderTopMM,
+                 recipientBottomMM: CGFloat = standardRecipientBottomMM) throws -> [[CGPath]]? {
     let defaultTop = (recipient ? 40 : senderTop) * pointsPerMM
-    let defaultBottom = (recipient ? 138 : senderBottomMM) * pointsPerMM
     let em = size * pointsPerMM
     let gap = em * (recipient ? 0.5 : 1)
     var alignedTop = defaultTop
@@ -353,7 +356,9 @@ func nameColumns(_ names: [Person], fontURL: URL, size: CGFloat, recipient: Bool
         let horizontalCompanyPrefix = recipient && name.hasHorizontalCompanyPrefix
         let raise = horizontalCompanyPrefix ? 5 * pointsPerMM : 0
         let top = defaultTop - raise
-        let bottom = defaultBottom - raise
+        let bottom = recipient
+            ? min(standardRecipientBottomMM * pointsPerMM - raise, recipientBottomMM * pointsPerMM)
+            : senderBottomMM * pointsPerMM
         var y = name.surname.isEmpty ? alignedTop : top
         var column = [CGPath]()
         let owner = name.organizationField ?? ((recipient ? "宛名" : "差出人") + "\(index + 1)人目")
@@ -412,13 +417,13 @@ func nameColumns(_ names: [Person], fontURL: URL, size: CGFloat, recipient: Bool
     return columns
 }
 
-func recipientPaths(_ names: [Person], fontURL: URL) throws -> [CGPath] {
+func recipientPaths(_ names: [Person], fontURL: URL, bottomMM: CGFloat) throws -> [CGPath] {
     let hasHorizontalCompanyPrefix = names.first?.hasHorizontalCompanyPrefix == true
     for wrap in [false, true] {
         for tenths in stride(from: 110, through: 45, by: -1) {
             let size = CGFloat(tenths) / 10
             guard let columns = try nameColumns(names, fontURL: fontURL, size: size,
-                                                recipient: true, wrap: wrap) else { continue }
+                                                recipient: true, wrap: wrap, recipientBottomMM: bottomMM) else { continue }
             var paths = [CGPath]()
             var right = CGFloat.zero
             for column in columns {

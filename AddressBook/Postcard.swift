@@ -109,12 +109,12 @@ struct Postcard {
         }
     }
 
-    func address(_ r: Recipient) throws -> [CGPath] {
+    func address(_ r: Recipient, bottomMM: CGFloat) throws -> [CGPath] {
         for step in stride(from: 50, through: 35, by: -1) {
             let size = CGFloat(step)/10
             func columns(_ text: String, _ building: Bool) throws -> [[CGPath]]? {
                 try addressColumns(text,label: building ? "建物名" : "住所",brush: brush,size: size,
-                                   top: 32*pointsPerMM,bottom: 138*pointsPerMM,indent: building ? size*3*pointsPerMM : 0)
+                                   top: 32*pointsPerMM,bottom: bottomMM*pointsPerMM,indent: building ? size*3*pointsPerMM : 0)
             }
             guard let main = try columns(r.address,false), let extra = try columns(r.building,true) else { continue }
             var result = [CGPath]()
@@ -140,7 +140,10 @@ struct Postcard {
                 ? r.names.map { Person(surname: $0.surname, givenName: $0.given, honorific: $0.title) }
                 : try organizationRows(company: r.company,department: r.department,role: r.role,
                                        surname: contact.surname,given: contact.given,honorific: contact.title)
-            var text = try address(r) + recipientPaths(names,fontURL: brush)
+            let bottomMM = r.kind == .company
+                ? organizationRecipientBottomMM - CGFloat(max(0, adjustment.y)) / 10
+                : standardRecipientBottomMM
+            var text = try address(r, bottomMM: bottomMM) + recipientPaths(names, fontURL: brush, bottomMM: bottomMM)
             var numbers = try postal(r.postal,sender: false)
             if sender.enabled {
                 var input = try SenderInput(address: sender.address, rows: sender.printedNames)

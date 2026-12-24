@@ -7,6 +7,7 @@ extension Test {
         let entries = try store.appendCSV([first,second,third])
         let renderer = try Postcard(resources: URL(fileURLWithPath:"../Prototype/Fonts"))
         try companyPrefixProof(renderer, folder: folder)
+        try organizationBottomProof(renderer, folder: folder)
         let sender = Sender(enabled:true,postal:"9876543",address:"見本市1-2",building:"桜101",surname:"試験",given:"太郎")
         for i in 0..<14 {
             let inside = frames[i].inner.insetBy(dx:0.8*pointsPerMM,dy:0.8*pointsPerMM)
@@ -99,11 +100,13 @@ extension Test {
             }
         }
         var long = entries[2]
+        long.kind = .personal
+        long.names = [Name(surname: "見本団体", title: "御中")]
         long.address = String(repeating:"試験町",count:8)
         long.building = "見本ビル１２３－４５６"
         var layoutPages = [try renderer.render(long,Sender(),Adjustment())]
         func fixture(_ address: String,_ building: String = "",_ from: Sender = Sender()) throws {
-            var entry = entries[2]
+            var entry = long
             entry.address = address
             entry.building = building
             layoutPages.append(try renderer.render(entry,from,Adjustment()))
@@ -241,5 +244,36 @@ extension Test {
         let box = pdf?.page(at: 0)?.bounds(for: .mediaBox) ?? .zero
         try check("公社の確認PDFは1ページ・100×148mm", pdf?.pageCount == 1 &&
                   abs(box.width / pointsPerMM - 100) < 0.01 && abs(box.height / pointsPerMM - 148) < 0.01)
+    }
+
+    static func organizationBottomProof(_ renderer: Postcard, folder: URL) throws {
+        var recipient = third
+        recipient.address = "架空県見本市相生町五丁目二十七番地先"
+        recipient.building = "試験総合会館中央管理事務室受付窓口"
+        let company = "架空県広域環境整備事業推進協会"
+        var samples = [Sample]()
+        for prefix in ["（公社）", ""] {
+            recipient.company = prefix + company
+            for adjustment in [Adjustment(), Adjustment(y: 50)] {
+                let sample = try renderer.render(recipient.validated(), Sender(), adjustment)
+                let addressEnd = 7 + recipient.address.count
+                let buildingEnd = addressEnd + recipient.building.count
+                try check("組織宛の住所・建物名・団体名・御中を全て印字",
+                          sample.paths.count == buildingEnd + (prefix.isEmpty ? 0 : 1) + company.count + "御中".count)
+                let address = sample.paths[7..<addressEnd]
+                let building = sample.paths[addressEnd..<buildingEnd]
+                let name = sample.paths.dropFirst(buildingEnd)
+                let limit = page.height - 120 * pointsPerMM
+                try check("下補正\(adjustment.y / 10)mmでも組織宛の住所・建物名と団体名・御中はy=120mm以内",
+                          [address, building, name].allSatisfy { paths in
+                              paths.allSatisfy { $0.boundingBoxOfPath.minY >= limit - 0.000001 }
+                          })
+                print("組織宛の実測下端(mm)", [address, building, name].map { paths in
+                    (page.height - Sample(paths: Array(paths)).bounds.minY) / pointsPerMM
+                })
+                samples.append(sample)
+            }
+        }
+        try savePDF(samples, to: folder.appendingPathComponent("organization-bottom.pdf"))
     }
 }
